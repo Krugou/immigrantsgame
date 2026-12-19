@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { colors } from '../../lib/colors';
 
+export const dynamic = 'force-static';
+
 export const GET = () =>
   // build the manifest using the canonical values from colors.ts
   NextResponse.json({

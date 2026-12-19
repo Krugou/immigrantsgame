@@ -42,6 +42,7 @@ const EventForm: React.FC<Props> = ({ editing, form, handleChange, save, resetFo
 
   // typed alias for form to avoid explicit `any`
   const f = form as Partial<EventFormTemplate>;
+  const meta = form as Record<string, unknown>;
 
   const renderOption = (entry: string | LocalizedItem) => {
     if (typeof entry === 'string') {
@@ -219,18 +220,18 @@ const EventForm: React.FC<Props> = ({ editing, form, handleChange, save, resetFo
         </div>
 
         {/* ── Metadata (read-only when editing) ── */}
-        {editing && f.createdBy && (
+        {editing && Boolean(meta.createdBy) && (
           <div className="text-xs text-slate-500 border-t border-cinematic-border pt-3 mt-2 flex flex-wrap gap-x-6 gap-y-1">
             <span>
-              Created by: <strong>{(form as Record<string, unknown>).createdBy as string}</strong>
+              Created by: <strong>{meta.createdBy as string}</strong>
             </span>
-            {f.createdAt && (
-              <span>Created: {new Date(f.createdAt as number).toLocaleString()}</span>
+            {Boolean(meta.createdAt) && (
+              <span>Created: {new Date(meta.createdAt as number).toLocaleString()}</span>
             )}
-            {f.updatedAt && (
-              <span>Updated: {new Date(f.updatedAt as number).toLocaleString()}</span>
+            {Boolean(meta.updatedAt) && (
+              <span>Updated: {new Date(meta.updatedAt as number).toLocaleString()}</span>
             )}
-            {f.source && <span>Source: {f.source as string}</span>}
+            {Boolean(meta.source) && <span>Source: {meta.source as string}</span>}
           </div>
         )}
 
