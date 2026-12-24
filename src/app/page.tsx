@@ -21,7 +21,14 @@ import OdometerCounter from '../components/common/OdometerCounter';
 import { getNextUnlockConfig } from '../models/territoryConfig';
 import { useSoundEngine } from '../hooks/useSoundEngine';
 import { PopulationService } from '../services/PopulationService';
+import { TechService } from '../services/TechService';
+import { ModifierService } from '../services/ModifierService';
 import { EventType } from '../models/types';
+
+// an event restored from a save is old news: no sound or flash for it
+const FRESH_EVENT_MS = 5000;
+// above this the rolling digits no longer fit on a phone screen
+const ODOMETER_LIMIT = 100_000_000;
 
 const Home = () => {
   const { t } = useTranslation();
@@ -30,8 +37,15 @@ const Home = () => {
   const { user, signOut, saveGameStateToCloud } = useAuth();
   const [showAuth, setShowAuth] = useState(false);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
-  const { isMuted, toggleMute, playClick, playEraChime, playDisaster, playImmigration } =
-    useSoundEngine();
+  const {
+    isMuted,
+    toggleMute,
+    playClick,
+    playEraChime,
+    playMilestone,
+    playDisaster,
+    playImmigration,
+  } = useSoundEngine();
 
   // HUD reactivity state
   const [hudEffect, setHudEffect] = useState<'glitch' | 'glow' | null>(null);
@@ -51,6 +65,20 @@ const Home = () => {
       nextUnlock ? Math.min(100, Math.round((totalPopulation / nextUnlock.threshold) * 100)) : 100,
     [totalPopulation, nextUnlock],
   );
+
+  const growthPerSecond = useMemo(() => {
+    const { territories, gameSpeed } = gameState;
+    const room = PopulationService.totalCapacity(territories) - totalPopulation;
+    return Math.min(
+      Math.max(0, room),
+      PopulationService.naturalGrowth(
+        territories,
+        gameSpeed,
+        TechService.growthMultiplier(gameState),
+      ),
+    );
+  }, [gameState, totalPopulation]);
+  const peoplePerClick = useMemo(() => ModifierService.manualAmount(gameState), [gameState]);
 
   // Keyboard shortcuts: Space -> manual immigration, Ctrl+H -> high-contrast
   const handleKeyDown = useCallback(
@@ -77,7 +105,7 @@ const Home = () => {
   useEffect(() => {
     // always return a cleanup function to satisfy consistent-return
     let timer: NodeJS.Timeout | undefined;
-    if (latestEvent) {
+    if (latestEvent && Date.now() - latestEvent.timestamp < FRESH_EVENT_MS) {
       if (latestEvent.type === EventType.disaster || latestEvent.type === EventType.emigration) {
         queueMicrotask(() => setHudEffect('glitch'));
         playDisaster();
@@ -87,6 +115,9 @@ const Home = () => {
       ) {
         queueMicrotask(() => setHudEffect('glow'));
         playImmigration();
+      } else if (latestEvent.type === EventType.milestone) {
+        queueMicrotask(() => setHudEffect('glow'));
+        playMilestone();
       }
       timer = setTimeout(() => setHudEffect(null), 600);
     }
@@ -95,17 +126,13 @@ const Home = () => {
         clearTimeout(timer);
       }
     };
-  }, [latestEvent, playDisaster, playImmigration]);
+  }, [latestEvent, playDisaster, playImmigration, playMilestone]);
 
-  // Build dynamic HUD classes — tickCount drives heartbeat via key-based re-mount
+  // Build dynamic HUD classes
   const hudClasses = useMemo(() => {
     const base =
       'cinematic-card mb-8 flex flex-col md:flex-row justify-between items-center gap-8 bg-linear-to-br from-slate-800/80 to-slate-900 border-brand-primary/30 shadow-[0_0_20px_rgba(88,166,255,0.05)]';
-    const effects: string[] = ['hud-heartbeat'];
-    if (hudEffect === 'glitch') {
-      effects.push('hud-glitch');
-    }
-    return `${base} ${effects.join(' ')}`;
+    return hudEffect === 'glitch' ? `${base} hud-glitch` : base;
   }, [hudEffect]);
 
   return (
@@ -209,7 +236,13 @@ const Home = () => {
         </div>
       </header>
 
-      <div key={`hud-${tickCount}`} className={hudClasses}>
+      <div className={hudClasses}>
+        {/* Only this overlay re-mounts per tick, so the button keeps focus and never drops a click */}
+        <div
+          key={`heartbeat-${tickCount}`}
+          aria-hidden="true"
+          className="hud-heartbeat absolute inset-0 rounded-xl border border-transparent pointer-events-none"
+        />
         <div className="flex flex-col md:flex-row items-start md:items-center gap-6 w-full md:w-auto">
           <div>
             <div className="text-sm text-slate-400 flex items-center gap-2 mb-1">
@@ -219,16 +252,23 @@ const Home = () => {
               className={`text-5xl md:text-6xl font-extrabold leading-none hud-glow relative ${
                 hudEffect === 'glow' ? 'text-brand-success' : 'text-brand-primary'
               }`}
-              aria-live="polite"
-              aria-atomic="true"
             >
-              <OdometerCounter value={totalPopulation} />
+              {totalPopulation < ODOMETER_LIMIT ? (
+                <OdometerCounter value={totalPopulation} />
+              ) : (
+                PopulationService.formatCompact(totalPopulation, i18n.language)
+              )}
+            </div>
+            <div className="text-sm text-brand-success mt-2">
+              {t('ui.perSecond', {
+                amount: PopulationService.formatRate(growthPerSecond, i18n.language),
+              })}
             </div>
           </div>
           <div className="md:pl-8 md:border-l border-cinematic-border pt-4 md:pt-0 border-t md:border-t-0 w-full md:w-auto">
             <div className="text-sm text-slate-400 mb-1">{t('ui.totalImmigrants')}</div>
             <div className="text-3xl font-bold text-slate-200">
-              {gameState.totalImmigrants.toLocaleString()}
+              {PopulationService.formatCompact(gameState.totalImmigrants, i18n.language)}
             </div>
           </div>
         </div>
@@ -244,6 +284,11 @@ const Home = () => {
             >
               <Zap size={20} /> {t('ui.guideImmigrants')}
             </button>
+            <div className="text-xs text-slate-300 text-center">
+              {t('ui.perClick', {
+                amount: PopulationService.formatRate(peoplePerClick, i18n.language),
+              })}
+            </div>
             {process.env.NODE_ENV !== 'production' && (
               <button
                 className="btn btn-secondary w-full p-2 text-sm border-dashed border-cinematic-border text-slate-400 hover:text-white bg-slate-800/50"
@@ -274,8 +319,11 @@ const Home = () => {
           {nextUnlock && (
             <div className="mt-3 w-full">
               <div className="flex justify-between text-xs text-slate-400 mb-1">
-                <span className="font-mono tracking-wide">
-                  Next: {nextUnlock.nameKey.split('.').pop()}
+                <span>
+                  {t('nextUnlock', {
+                    territory: t(nextUnlock.nameKey),
+                    threshold: PopulationService.formatCompact(nextUnlock.threshold, i18n.language),
+                  })}
                 </span>
                 <span>{nextUnlockProgress}%</span>
               </div>

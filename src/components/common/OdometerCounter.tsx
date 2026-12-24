@@ -87,7 +87,7 @@ const OdometerCounter: React.FC<OdometerCounterProps> = ({ value, className = ''
       <motion.span
         className={`inline-flex items-baseline ${className}`}
         aria-label={`Population: ${formatted}`}
-        role="status"
+        role="img"
       >
         {chars.map((char, i) => {
           const isDigit = /\d/.test(char);

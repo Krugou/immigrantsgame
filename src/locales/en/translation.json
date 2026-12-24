@@ -51,6 +51,10 @@
   "veryFastSpeed": "Very Fast",
   "slowSpeed": "Slow",
   "territory": {
+    "village": {
+      "name": "Rural Village",
+      "description": "A small farming community where it all begins."
+    },
     "suburbs": {
       "name": "Suburbs",
       "description": "A quiet residential area on the outskirts of the city."
@@ -79,31 +83,31 @@
       "name": "Underground City",
       "description": "A hidden city beneath the surface with advanced facilities."
     },
-    "mountains": {
+    "mountain_settlement": {
       "name": "Mountain Settlement",
       "description": "High-altitude community with stunning views and clean air."
     },
-    "desert": {
+    "desert_outpost": {
       "name": "Desert Outpost",
       "description": "Solar-powered settlement in the harsh desert environment."
     },
-    "arctic": {
+    "arctic_base": {
       "name": "Arctic Base",
       "description": "Research and residential facilities in the frozen wilderness."
     },
-    "moon": {
+    "moon_colony": {
       "name": "Lunar Colony",
       "description": "The first permanent human settlement on the Moon."
     },
-    "orbital": {
+    "orbital_platform": {
       "name": "Orbital Platform",
       "description": "Space-based habitat orbiting Earth."
     },
-    "space_station": {
+    "space_station_alpha": {
       "name": "Space Station Alpha",
       "description": "Advanced interplanetary hub for deep space exploration."
     },
-    "interstellar": {
+    "interstellar_ark": {
       "name": "Interstellar Ark",
       "description": "A generational ship traveling to a new star system."
     }
@@ -143,14 +147,21 @@
     "techTreePlaceholder": "Develop research nodes to unlock powerful modifiers.",
     "techTreeComingSoon": "Tech tree coming soon!",
     "research": "Research",
-    "unresearch": "Unresearch"
+    "unresearch": "Unresearch",
+    "perSecond": "+{{amount}} / sec",
+    "perClick": "+{{amount}} per click",
+    "statePolicies": "State Policies",
+    "active": "Active",
+    "inactive": "Inactive",
+    "immigrationEffect": "Immigration {{amount}}",
+    "departuresEffect": "Departures {{amount}}"
   },
   "policies": {
     "openBorders": "Open Borders",
     "closedBorders": "Closed Borders",
     "description": {
-      "openBorders": "Immigration events are boosted.",
-      "closedBorders": "Immigration events are reduced."
+      "openBorders": "More people arrive, but slightly more leave.",
+      "closedBorders": "Fewer people arrive, but far fewer leave."
     }
   },
   "admin": {

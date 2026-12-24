@@ -158,9 +158,9 @@ describe('PopulationService', () => {
       expect(PopulationService.manualImmigrationAmount(territories)).toBe(100);
     });
 
-    it('caps at 1,000,000', () => {
+    it('is not capped at large populations', () => {
       const territories = [makeTerritory({ population: 200_000_000 })];
-      expect(PopulationService.manualImmigrationAmount(territories)).toBe(1_000_000);
+      expect(PopulationService.manualImmigrationAmount(territories)).toBe(2_000_000);
     });
   });
 
@@ -188,6 +188,24 @@ describe('PopulationService', () => {
         makeTerritory({ id: 'unlocked', population: 100, capacity: 1000 }),
       ];
       expect(PopulationService.bestAvailableTerritory(territories).id).toBe('unlocked');
+    });
+  });
+
+  describe('distributePopulation', () => {
+    it('spills over into the next territory when one is full', () => {
+      const result = PopulationService.distributePopulation(
+        [
+          makeTerritory({ id: 'a', population: 90, capacity: 100 }),
+          makeTerritory({ id: 'b', population: 0, capacity: 100 }),
+        ],
+        50,
+      );
+      expect(result.map((t) => t.population)).toEqual([100, 40]);
+    });
+
+    it('never exceeds total capacity', () => {
+      const full = [makeTerritory({ population: 100, capacity: 100 })];
+      expect(PopulationService.distributePopulation(full, 5)[0].population).toBe(100);
     });
   });
 

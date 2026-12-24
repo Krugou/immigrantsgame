@@ -36,6 +36,30 @@ describe('GameContext', () => {
     expect(result.current.tickCount).toBe(5);
   });
 
+  it('awards each milestone only once and pays its reward into a territory', () => {
+    const wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+      <GameProvider>{children}</GameProvider>
+    );
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.99); // no random events
+    const { result } = renderHook(() => useGame(), { wrapper });
+
+    act(() => {
+      for (let i = 0; i < 12; i++) {
+        result.current.manualImmigration();
+      }
+    });
+    const before = result.current.gameState.territories[0].population;
+    act(() => {
+      result.current.simulateTicks(5);
+    });
+    random.mockRestore();
+
+    expect(result.current.gameState.achievedMilestones).toEqual(['milestone_10']);
+    expect(result.current.gameState.territories[0].population).toBeGreaterThanOrEqual(before + 2);
+    // the 12 clicks share one log row, next to the single milestone
+    expect(result.current.gameState.eventHistory).toHaveLength(2);
+  });
+
   it('toggleTech unlocks tech and boosts immigration', () => {
     const wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
       <GameProvider>{children}</GameProvider>

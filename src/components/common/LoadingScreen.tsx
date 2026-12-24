@@ -27,7 +27,7 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({ onFinished }) => {
     // Progress interval
     const interval = setInterval(() => {
       setProgress((prev) => {
-        const next = prev + Math.random() * 5;
+        const next = prev + Math.random() * 20;
         if (next >= 100) {
           clearInterval(interval);
           return 100;

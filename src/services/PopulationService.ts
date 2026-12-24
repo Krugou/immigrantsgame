@@ -1,5 +1,8 @@
 import { Territory } from '../models/types';
 
+/** Natural growth per second as a share of the population. */
+export const NATURAL_GROWTH_RATE = 0.002;
+
 /**
  * PopulationService – encapsulates population-related calculations.
  * Extracted from GameContext to keep the context clean per INSTRUCTIONS.md.
@@ -84,11 +87,12 @@ export class PopulationService {
   /*  Immigration helpers                                               */
   /* ------------------------------------------------------------------ */
 
-  /** Calculate manual immigration amount (1% of current pop, clamped 1–1 000 000).
+  /** Calculate manual immigration amount (1% of current pop, at least 1).
+   *  Not capped, so clicking stays useful in the late game.
    *  @returns Integer immigrant count. */
   static manualImmigrationAmount(territories: Territory[]): number {
     const currentPop = PopulationService.totalPopulation(territories);
-    return Math.max(1, Math.min(1000000, Math.ceil(currentPop * 0.01)));
+    return Math.max(1, Math.ceil(currentPop * 0.01));
   }
 
   /** Find the best territory for new immigrants (first unlocked with spare capacity).
@@ -96,6 +100,31 @@ export class PopulationService {
    *  @returns Territory reference. */
   static bestAvailableTerritory(territories: Territory[]): Territory {
     return territories.find((t) => t.isUnlocked && t.population < t.capacity) || territories[0];
+  }
+
+  /** People gained by compound natural growth over `seconds`.
+   *  @returns Unbounded gain; `distributePopulation` applies capacity limits. */
+  static naturalGrowth(territories: Territory[], seconds: number, multiplier: number = 1): number {
+    return (
+      PopulationService.totalPopulation(territories) *
+      Math.expm1(NATURAL_GROWTH_RATE * multiplier * seconds)
+    );
+  }
+
+  /** Settle `amount` people, filling territories in order and spilling over when full.
+   *  @returns New territory array; people beyond total capacity are dropped. */
+  static distributePopulation(territories: Territory[], amount: number): Territory[] {
+    let remaining = amount;
+    return territories.map((t) => {
+      const settled = t.isUnlocked
+        ? Math.min(remaining, Math.max(0, t.capacity - t.population))
+        : 0;
+      if (settled <= 0) {
+        return t;
+      }
+      remaining -= settled;
+      return { ...t, population: t.population + settled };
+    });
   }
 
   /* ------------------------------------------------------------------ */
@@ -106,6 +135,27 @@ export class PopulationService {
    *  @returns Formatted string, e.g. "1,234,567". */
   static formatPopulation(value: number): string {
     return Math.floor(value).toLocaleString();
+  }
+
+  /** Small rates keep two significant digits; larger ones use the compact form.
+   *  @returns Formatted string. */
+  static formatRate(value: number, locale?: string): string {
+    return value < 10
+      ? value.toLocaleString(locale, { maximumSignificantDigits: 2 })
+      : PopulationService.formatCompact(value, locale);
+  }
+
+  /** Short form for tight spaces: full digits below one million, then e.g. "1.25M".
+   *  @returns Formatted string. */
+  static formatCompact(value: number, locale?: string): string {
+    const whole = Math.floor(value);
+    if (whole < 1_000_000) {
+      return whole.toLocaleString(locale);
+    }
+    return new Intl.NumberFormat(locale, {
+      notation: 'compact',
+      maximumFractionDigits: 2,
+    }).format(whole);
   }
 
   /* ------------------------------------------------------------------ */

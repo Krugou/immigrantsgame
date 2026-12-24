@@ -1,4 +1,12 @@
-import { GameEvent, GameState, Territory, TerritoryType, EventType } from '../models/types';
+import {
+  GameEvent,
+  GameState,
+  Territory,
+  TerritoryType,
+  EventType,
+  EventCategory,
+} from '../models/types';
+import { PopulationService } from './PopulationService';
 import { TechService } from './TechService';
 import { PolicyService } from './PolicyService';
 
@@ -14,14 +22,30 @@ export class ModifierService {
     change *= ModifierService.territoryMultiplier(territory);
 
     // 2. Tech multiplier
-    change *= TechService.populationMultiplier(state);
+    change *= TechService.populationMultiplier(state, event);
 
-    // 3. Policy multiplier (e.g., immigration)
+    // 3. Policy multiplier
     if (event.type === EventType.immigration) {
       change *= PolicyService.immigrationMultiplier(state);
+    } else if (event.type === EventType.emigration) {
+      change *= PolicyService.emigrationMultiplier(state);
     }
 
     return { ...event, populationChange: change };
+  }
+
+  /** People one manual click brings in, after all modifiers. */
+  static manualAmount(state: GameState): number {
+    const click: GameEvent = {
+      id: '',
+      title: '',
+      description: '',
+      type: EventType.immigration,
+      populationChange: PopulationService.manualImmigrationAmount(state.territories),
+      timestamp: 0,
+      category: EventCategory.opportunity,
+    };
+    return ModifierService.applyModifiers(state, click).populationChange;
   }
 
   static territoryMultiplier(territory?: Territory): number {

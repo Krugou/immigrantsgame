@@ -73,16 +73,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!user) {
       return null;
     }
-    try {
-      const stateRef = doc(db, 'saves', user.uid);
-      const stateSnap = await getDoc(stateRef);
-      if (stateSnap.exists()) {
-        return stateSnap.data();
-      }
-    } catch (e: unknown) {
-      console.error('Error loading game state from cloud (permission?)', e);
-    }
-    return null;
+    // Errors propagate: callers must be able to tell "no save" from "could not read it",
+    // otherwise a failed read could lead to overwriting an existing save.
+    const stateSnap = await getDoc(doc(db, 'saves', user.uid));
+    return stateSnap.exists() ? stateSnap.data() : null;
   };
 
   return (

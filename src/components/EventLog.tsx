@@ -98,10 +98,10 @@ const EventLog = React.memo(({ events }: Props) => {
           {description}
         </Text>
 
-        {e.populationChange !== 0 && (
+        {Math.round(e.populationChange) !== 0 && (
           <div className={`text-xs font-bold ${style.textColor}`}>
             {e.populationChange > 0 ? '+' : ''}
-            {Math.floor(e.populationChange).toLocaleString()} {t('ui.population')}
+            {Math.round(e.populationChange).toLocaleString()} {t('ui.population')}
           </div>
         )}
       </div>

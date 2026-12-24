@@ -1,7 +1,15 @@
 /* eslint-disable no-console */
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+} from 'react';
 import { useAuth } from './AuthContext';
 import {
   GameState,
@@ -25,6 +33,8 @@ import { PopulationService } from '../services/PopulationService';
 import { PolicyService } from '../services/PolicyService';
 import { ModifierService } from '../services/ModifierService';
 import { TechService } from '../services/TechService';
+import { SaveService } from '../services/SaveService';
+import { territoryNames } from '../lib/territoryText';
 import StorageModal from '../components/StorageModal';
 
 export interface LocalizedItem {
@@ -61,11 +71,39 @@ const GameContext = createContext<GameContextType | undefined>(undefined);
 // storage key used for local saves; name expanded for clarity
 // if we add cloud saving the same identifier would be handled by the server
 const STORAGE_KEY = 'immigrants_game_save';
+const CLOUD_SAVE_INTERVAL_MS = 60_000;
+const MANUAL_EVENT_PREFIX = 'manual_';
+const OFFLINE_EVENT_PREFIX = 'offline_';
+const UNLOCK_EVENT_PREFIX = 'unlock_';
+
+const uniqueId = (prefix: string): string =>
+  `${prefix}${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+
+/** Load a raw save and log what happened while the player was away. */
+const restoreSave = (raw: Partial<GameState>): GameState => {
+  const { state, offlineGain } = SaveService.hydrate(raw);
+  if (offlineGain <= 0) {
+    return state;
+  }
+  const offlineEvent: GameEvent = {
+    id: uniqueId(OFFLINE_EVENT_PREFIX),
+    title: { en: 'Welcome Back', fi: 'Tervetuloa takaisin' },
+    description: {
+      en: 'Your settlements kept growing while you were away.',
+      fi: 'Asutuksesi jatkoivat kasvuaan poissa ollessasi.',
+    },
+    type: EventType.opportunity,
+    populationChange: offlineGain,
+    timestamp: Date.now(),
+    category: EventCategory.opportunity,
+  };
+  return { ...state, eventHistory: [offlineEvent, ...state.eventHistory].slice(0, 50) };
+};
 
 // track whether player chose local or cloud persistence; `null` means prompt not answered yet
 
 export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user } = useAuth();
+  const { user, saveGameStateToCloud, loadGameStateFromCloud } = useAuth();
   const [gameState, setGameState] = useState<GameState>(createInitialGameState());
   const [isLoaded, setIsLoaded] = useState(false);
 
@@ -89,7 +127,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [activeEra, setActiveEra] = useState<{ name: string; quote: string; image: string } | null>(
     null,
   );
-  const [latestEvent, setLatestEvent] = useState<GameEvent | null>(null);
   const [tickCount, setTickCount] = useState(0);
   const [sysConfig, setSysConfig] = useState<SystemConfig>({
     territoryTypes: [
@@ -141,25 +178,15 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [useCloud]);
 
-  // Load game after choice has been made (or immediately for local)
+  // Load the local save. It is kept in cloud mode too, as an offline backup.
   useEffect(() => {
-    if (useCloud) {
-      // TODO: fetch from server once auth is available
-      console.log('cloud save selected - loading not implemented');
-    } else if (useCloud === false || useCloud === null) {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          // eslint-disable-next-line react-hooks/set-state-in-effect
-          setGameState({
-            ...createInitialGameState(),
-            ...parsed,
-            lastSave: Date.now(),
-          });
-        } catch (e) {
-          console.error('Failed to load game save', e);
-        }
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      try {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setGameState(restoreSave(JSON.parse(saved)));
+      } catch (e) {
+        console.error('Failed to load game save', e);
       }
     }
     setIsLoaded(true);
@@ -193,8 +220,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
           });
 
-          updateEventPool(territoryData, milestoneData);
-          console.log('Synchronized with admin event pool');
+          // an empty or incompatible response must not wipe the built-in events
+          if (events.length > 0) {
+            updateEventPool(territoryData, milestoneData);
+            console.log('Synchronized with admin event pool');
+          }
         }
       } catch (e) {
         console.warn('Failed to fetch admin events, using local defaults', e);
@@ -211,10 +241,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       saveInterval = setInterval(() => {
         const now = Date.now();
         setGameState((prev) => ({ ...prev, lastSave: now }));
-
-        // Perform side effect based on latest state
-        // (Using a ref might be better, but for now we'll use local storage immediately
-        // and cloud save will use the 'updated' value if we capture it or wait for next tick)
       }, 10000) as unknown as number;
     }
     return () => {
@@ -224,25 +250,60 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [isLoaded]);
 
-  // Handle actual persistence as a side effect of gameState.lastSave changing
+  // Persist locally on every change
+  const latestState = useRef(gameState);
   useEffect(() => {
-    if (!isLoaded) {
-      return;
-    }
-
-    if (useCloud && user) {
-      fetch('/api/user/save', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: user.uid,
-          gameState: gameState,
-        }),
-      }).catch((err) => console.error('Cloud save failed', err));
-    } else if (!useCloud) {
+    latestState.current = gameState;
+    if (isLoaded) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(gameState));
     }
-  }, [gameState.lastSave, useCloud, user, isLoaded, gameState]);
+  }, [isLoaded, gameState]);
+
+  // Cloud sync: load the account's save first, and only then start writing to it
+  const cloudApi = useRef({ saveGameStateToCloud, loadGameStateFromCloud });
+  useEffect(() => {
+    cloudApi.current = { saveGameStateToCloud, loadGameStateFromCloud };
+  });
+  const uid = user?.uid;
+  useEffect(() => {
+    let cancelled = false;
+    let timer: number | undefined;
+    const save = () => cloudApi.current.saveGameStateToCloud(latestState.current);
+    const saveWhenHidden = () => {
+      if (document.visibilityState === 'hidden') {
+        save();
+      }
+    };
+
+    const start = async () => {
+      try {
+        const cloud = (await cloudApi.current.loadGameStateFromCloud()) as GameState | null;
+        if (cancelled) {
+          return;
+        }
+        setGameState((prev) => {
+          const isOtherPlayer = Boolean(prev.userId) && prev.userId !== uid;
+          if (cloud && (isOtherPlayer || (cloud.playTime ?? 0) > prev.playTime)) {
+            return { ...restoreSave(cloud), userId: uid };
+          }
+          return { ...(isOtherPlayer ? createInitialGameState() : prev), userId: uid };
+        });
+        timer = setInterval(save, CLOUD_SAVE_INTERVAL_MS) as unknown as number;
+        document.addEventListener('visibilitychange', saveWhenHidden);
+      } catch (e) {
+        console.error('Cloud save unavailable, progress is kept on this device', e);
+      }
+    };
+    if (useCloud && uid && isLoaded) {
+      start();
+    }
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', saveWhenHidden);
+    };
+  }, [useCloud, uid, isLoaded]);
 
   const processEvent = useCallback((state: GameState, event: GameEvent): GameState => {
     const newState = { ...state };
@@ -251,8 +312,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ? newState.territories.find((t) => t.id === event.targetTerritoryId) || undefined
       : undefined;
     const modifiedEvent = ModifierService.applyModifiers(newState, event, territory);
-
-    newState.eventHistory = [modifiedEvent, ...newState.eventHistory].slice(0, 50); // Keep last 50
+    const populationBefore = PopulationService.totalPopulation(newState.territories);
 
     if (event.targetTerritoryId) {
       const tIndex = newState.territories.findIndex((t) => t.id === event.targetTerritoryId);
@@ -264,11 +324,28 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         );
       }
     } else {
-      newState.people = Math.max(0, newState.people + modifiedEvent.populationChange);
+      newState.territories = PopulationService.distributePopulation(
+        newState.territories,
+        modifiedEvent.populationChange,
+      );
     }
 
-    if (modifiedEvent.populationChange > 0) {
-      newState.totalImmigrants += Math.floor(modifiedEvent.populationChange);
+    // Report what actually happened: full or empty territories limit the change
+    const applied = PopulationService.totalPopulation(newState.territories) - populationBefore;
+    const logged = { ...modifiedEvent, populationChange: applied };
+    const [previous, ...older] = newState.eventHistory;
+    const isRepeatedClick =
+      logged.id.startsWith(MANUAL_EVENT_PREFIX) && previous?.id.startsWith(MANUAL_EVENT_PREFIX);
+    // merge consecutive clicks into one row so they don't push real events out of the log
+    newState.eventHistory = isRepeatedClick
+      ? [
+          { ...logged, id: previous.id, populationChange: previous.populationChange + applied },
+          ...older,
+        ]
+      : [logged, ...newState.eventHistory].slice(0, 50);
+
+    if (applied > 0) {
+      newState.totalImmigrants += Math.round(applied);
     }
 
     return newState;
@@ -278,6 +355,14 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const runGameTick = useCallback(() => {
     setGameState((prev) => {
       let newState = { ...prev, playTime: prev.playTime + prev.gameSpeed };
+      newState.territories = PopulationService.distributePopulation(
+        newState.territories,
+        PopulationService.naturalGrowth(
+          newState.territories,
+          newState.gameSpeed,
+          TechService.growthMultiplier(newState),
+        ),
+      );
       const currentTotalPop = PopulationService.totalPopulation(newState.territories);
 
       // Check locks
@@ -295,12 +380,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           };
           newState.territories = [...newState.territories, newTerritory];
 
+          const names = territoryNames(config.id);
           const unlockEvent: GameEvent = {
-            id: `unlock_${config.id}_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+            id: uniqueId(`${UNLOCK_EVENT_PREFIX}${config.id}_`),
             title: { en: 'Territory Unlocked', fi: 'Alue avattu' },
             description: {
-              en: `New territory available: ${config.nameKey}`,
-              fi: `Uusi alue käytettävissä: ${config.nameKey}`,
+              en: `New territory available: ${names.en}`,
+              fi: `Uusi alue käytettävissä: ${names.fi}`,
             },
             type: EventType.milestone,
             populationChange: 0,
@@ -330,20 +416,20 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [processEvent]);
 
   const runEventTick = useCallback(() => {
-    let lastEvt: GameEvent | null = null;
     setGameState((prev) => {
       let newState = { ...prev };
       const currentTotalPop = PopulationService.totalPopulation(newState.territories);
 
       // Check milestones
-      const milestoneEvent = checkMilestoneEvent(currentTotalPop, newState.achievedMilestones);
-      if (milestoneEvent) {
-        newState = processEvent(newState, milestoneEvent);
-        if (!newState.achievedMilestones.includes(milestoneEvent.id)) {
-          newState.achievedMilestones = [...newState.achievedMilestones, milestoneEvent.id];
-        }
+      const milestone = checkMilestoneEvent(
+        currentTotalPop,
+        newState.achievedMilestones,
+        newState.territories,
+      );
+      if (milestone) {
+        newState = processEvent(newState, milestone.event);
+        newState.achievedMilestones = [...newState.achievedMilestones, milestone.templateId];
         PopulationService.triggerHaptic();
-        lastEvt = milestoneEvent;
       }
 
       // Territory events
@@ -352,7 +438,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const event = generateEventForTerritory(territory);
           if (event) {
             newState = processEvent(newState, event);
-            lastEvt = event;
           }
         }
       }
@@ -360,9 +445,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return newState;
     });
 
-    if (lastEvt) {
-      setLatestEvent(lastEvt);
-    }
     setTickCount((c) => c + 1);
   }, [processEvent]);
 
@@ -408,16 +490,17 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const manualImmigration = useCallback(() => {
     setGameState((prev) => {
-      const available = PopulationService.bestAvailableTerritory(prev.territories);
       const amount = PopulationService.manualImmigrationAmount(prev.territories);
 
       const manualEvent: GameEvent = {
-        id: `manual_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
-        title: 'Manual Immigration',
-        description: `You helped ${amount} new immigrants settle in ${available.name}`,
+        id: uniqueId(MANUAL_EVENT_PREFIX),
+        title: { en: 'Guided Immigration', fi: 'Opastettu maahanmuutto' },
+        description: {
+          en: 'You helped new immigrants settle in.',
+          fi: 'Autoit uusia siirtolaisia asettumaan.',
+        },
         type: EventType.immigration,
         populationChange: amount,
-        targetTerritoryId: available.id,
         timestamp: Date.now(),
         category: EventCategory.opportunity,
       };
@@ -427,15 +510,26 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [processEvent]);
 
   const resetGame = useCallback(() => {
-    setGameState(createInitialGameState());
+    const fresh = { ...createInitialGameState(), userId: uid ?? null };
+    setGameState(fresh);
     localStorage.removeItem('useCloudChoice');
-    if (useCloud) {
-      // TODO: delete cloud save
-      console.log('cloud save deleted');
-    } else {
-      localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(STORAGE_KEY);
+    if (useCloud && uid) {
+      cloudApi.current.saveGameStateToCloud(fresh);
     }
-  }, [useCloud]);
+  }, [useCloud, uid]);
+
+  // newest world event, ignoring the player's own clicks and bookkeeping entries
+  const latestEvent = useMemo(
+    () =>
+      gameState.eventHistory.find(
+        (e) =>
+          ![MANUAL_EVENT_PREFIX, OFFLINE_EVENT_PREFIX, UNLOCK_EVENT_PREFIX].some((prefix) =>
+            e.id.startsWith(prefix),
+          ),
+      ) ?? null,
+    [gameState.eventHistory],
+  );
 
   const openStorageSettings = useCallback(() => {
     setShowStorageModal(true);

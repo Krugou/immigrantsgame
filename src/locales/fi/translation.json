@@ -51,6 +51,10 @@
   "veryFastSpeed": "Hyvin nopea",
   "slowSpeed": "Hidas",
   "territory": {
+    "village": {
+      "name": "Maalaiskylä",
+      "description": "Pieni maanviljelysyhteisö, josta kaikki alkaa."
+    },
     "suburbs": {
       "name": "Lähiö",
       "description": "Rauhallinen asuinalue kaupungin laitamilla."
@@ -79,31 +83,31 @@
       "name": "Maanalainen kaupunki",
       "description": "Piilotettu kaupunki maan pinnan alla edistyneillä tiloilla."
     },
-    "mountains": {
+    "mountain_settlement": {
       "name": "Vuoristoasutus",
       "description": "Korkealla sijaitseva yhteisö upeilla näkymillä ja puhtaalla ilmalla."
     },
-    "desert": {
+    "desert_outpost": {
       "name": "Aavikon tukikohta",
       "description": "Aurinkoenergialla toimiva asutus ankarassa aavikkoympäristössä."
     },
-    "arctic": {
+    "arctic_base": {
       "name": "Arktinen tukikohta",
       "description": "Tutkimus- ja asuintilat jäätyneessä erämaassa."
     },
-    "moon": {
+    "moon_colony": {
       "name": "Kuusiirtokunta",
       "description": "Ensimmäinen pysyvä ihmisasutus Kuussa."
     },
-    "orbital": {
+    "orbital_platform": {
       "name": "Kiertorata-alusta",
       "description": "Avaruudessa sijaitseva maata kiertävä asumusalue."
     },
-    "space_station": {
+    "space_station_alpha": {
       "name": "Avaruusasema Alpha",
       "description": "Edistynyt planeettojen välinen keskus syvän avaruuden tutkimiseen."
     },
-    "interstellar": {
+    "interstellar_ark": {
       "name": "Tähtienvälinen Arkki",
       "description": "Sukupolvialus, joka matkustaa uuteen tähtijärjestelmään."
     }
@@ -143,14 +147,21 @@
     "techTreePlaceholder": "Develop research nodes to unlock powerful modifiers.",
     "techTreeComingSoon": "Tech tree coming soon!",
     "research": "Tutki",
-    "unresearch": "Peruuta tutkimus"
+    "unresearch": "Peruuta tutkimus",
+    "perSecond": "+{{amount}} / s",
+    "perClick": "+{{amount}} / klikkaus",
+    "statePolicies": "Valtion linjaukset",
+    "active": "Käytössä",
+    "inactive": "Ei käytössä",
+    "immigrationEffect": "Maahanmuutto {{amount}}",
+    "departuresEffect": "Poismuutto {{amount}}"
   },
   "policies": {
     "openBorders": "Avoimet rajat",
     "closedBorders": "Suljetut rajat",
     "description": {
-      "openBorders": "Maahanmuutto tapahtumat vahvistuvat.",
-      "closedBorders": "Maahanmuutto tapahtumat vähenevät."
+      "openBorders": "Tulijoita on enemmän, mutta myös lähtijöitä hieman enemmän.",
+      "closedBorders": "Tulijoita on vähemmän, mutta lähtijöitä paljon vähemmän."
     }
   },
   "admin": {

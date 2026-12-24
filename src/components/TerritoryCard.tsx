@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import Text from './common/Text';
+import { PopulationService } from '../services/PopulationService';
 
 interface Props {
   territory: Territory;
@@ -60,7 +61,8 @@ const getIconForType = (type: TerritoryType) => {
 };
 
 const TerritoryCard = React.memo(({ territory }: Props) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const name = t(`territory.${territory.id}.name`);
   const percentage = Math.min(100, (territory.population / territory.capacity) * 100);
   const isDanger = percentage >= 90;
 
@@ -68,15 +70,15 @@ const TerritoryCard = React.memo(({ territory }: Props) => {
     <div
       className="cinematic-card flex flex-col gap-4 group"
       role="article"
-      aria-label={`Territory: ${territory.name}`}
+      aria-label={`Territory: ${name}`}
     >
       <div className="flex justify-between items-center">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <div className="p-2 bg-slate-800 rounded-lg group-hover:bg-slate-700 transition-colors border border-cinematic-border">
             {getIconForType(territory.type)}
           </div>
-          <h3 className="text-lg font-bold text-white tracking-wide m-0 leading-none">
-            {territory.name}
+          <h3 className="text-lg font-bold text-white tracking-wide m-0 leading-tight min-w-0 wrap-anywhere hyphens-auto">
+            {name}
           </h3>
         </div>
       </div>
@@ -95,11 +97,11 @@ const TerritoryCard = React.memo(({ territory }: Props) => {
             variant="base"
             className="font-bold bg-slate-800 px-2 py-0.5 rounded-md border border-cinematic-border"
           >
-            {Math.floor(territory.population).toLocaleString()}{' '}
+            {PopulationService.formatCompact(territory.population, i18n?.language)}{' '}
             <Text as="span" variant="muted" className="mx-1">
               /
             </Text>{' '}
-            {territory.capacity.toLocaleString()}
+            {PopulationService.formatCompact(territory.capacity, i18n?.language)}
           </Text>
         </div>
         <div className="w-full h-2 bg-slate-900 rounded-full overflow-hidden shadow-inner border border-cinematic-bg">

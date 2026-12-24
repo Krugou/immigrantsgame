@@ -1,11 +1,11 @@
-import { TechId, TechNode, GameState } from '../models/types';
+import { TechId, TechNode, GameState, GameEvent, EventCategory, EventType } from '../models/types';
 
 // basic tech catalog, could be extended later
 export const techCatalog: Record<TechId, TechNode> = {
   [TechId.advancedAgriculture]: {
     id: TechId.advancedAgriculture,
     name: 'Advanced Agriculture',
-    description: 'Boost all population changes by 10%',
+    description: 'Population gains and natural growth are 10% larger',
     populationMultiplier: 1.1,
   },
   [TechId.efficientTransport]: {
@@ -22,13 +22,32 @@ export const techCatalog: Record<TechId, TechNode> = {
   },
 };
 
+/** Which events each technology affects. */
+const appliesTo: Record<TechId, (event: GameEvent) => boolean> = {
+  [TechId.advancedAgriculture]: (e) => e.populationChange > 0,
+  [TechId.efficientTransport]: (e) => e.type === EventType.immigration,
+  [TechId.universalHealthcare]: (e) =>
+    e.populationChange < 0 &&
+    (e.type === EventType.disaster || e.category === EventCategory.disaster),
+};
+
 export class TechService {
   static getUnlockedTechs(state: GameState): TechNode[] {
     return state.techs.map((id) => techCatalog[id]).filter(Boolean);
   }
 
-  static populationMultiplier(state: GameState): number {
-    return this.getUnlockedTechs(state).reduce((m, t) => m * t.populationMultiplier, 1);
+  /** Combined multiplier of the techs that affect `event` (all unlocked techs if omitted). */
+  static populationMultiplier(state: GameState, event?: GameEvent): number {
+    return this.getUnlockedTechs(state)
+      .filter((t) => !event || appliesTo[t.id](event))
+      .reduce((m, t) => m * t.populationMultiplier, 1);
+  }
+
+  /** Multiplier for natural growth between events. */
+  static growthMultiplier(state: GameState): number {
+    return state.techs.includes(TechId.advancedAgriculture)
+      ? techCatalog[TechId.advancedAgriculture].populationMultiplier
+      : 1;
   }
 
   static toggleTech(state: GameState, id: TechId): GameState {

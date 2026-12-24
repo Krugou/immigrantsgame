@@ -77,6 +77,8 @@ export interface PolicyCard {
   description: string;
   // multiplier applied to immigration events (e.g. 1.2 for +20%)
   immigrationMultiplier: number;
+  // multiplier applied to departures (negative changes)
+  emigrationMultiplier: number;
 }
 
 export interface GameState {

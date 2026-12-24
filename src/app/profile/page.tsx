@@ -7,6 +7,16 @@ import { ArrowLeft, Clock, Medal, Users, Earth, Star } from 'lucide-react';
 import Link from 'next/link';
 import AuthModal from '../../components/AuthModal';
 import { PopulationService } from '../../services/PopulationService';
+import { getMilestoneTitle } from '../../services/eventSystem';
+import i18n from '../../i18n';
+
+const milestoneLabel = (id: string): string => {
+  const title = getMilestoneTitle(id);
+  if (typeof title === 'string') {
+    return title;
+  }
+  return i18n.language?.startsWith('fi') ? title.fi || title.en : title.en;
+};
 
 const Profile = () => {
   const { gameState } = useGame();
@@ -130,7 +140,7 @@ const Profile = () => {
               className="cinematic-card p-4 flex gap-4 items-center ring-1 ring-brand-warning/20"
             >
               <Star size={24} className="text-brand-warning fill-brand-warning/20" />
-              <span className="font-bold tracking-wide">{milestone}</span>
+              <span className="font-bold tracking-wide">{milestoneLabel(milestone)}</span>
             </div>
           ))}
         </div>
